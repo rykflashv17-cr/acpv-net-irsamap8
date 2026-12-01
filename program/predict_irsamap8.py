@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Predict eight-class masks and pixel-coordinate polygons for one RGB tile."""
+"""Predict eight-class masks, optional probabilities and pixel-coordinate polygons."""
 import argparse
 import json
 import os
@@ -38,6 +38,12 @@ def main(args):
         decoded=vae.decode(prediction['vertex_heatmap_latent_recon']).float()
     if not torch.isfinite(decoded).all(): raise FloatingPointError('Nonfinite prediction')
     mask=prediction['seg_mask'][0].cpu().numpy().astype(np.uint8)
+    if args.save_prob:
+        # forward_test already applies softmax; preserve the probabilities used by seg_mask.
+        prob=prediction['mask_prob'][0].float().cpu().numpy()
+        if prob.shape!=(len(CLASSES),512,512): raise ValueError(f'Unexpected probability map shape: {prob.shape}')
+        if not np.isfinite(prob).all(): raise FloatingPointError('Nonfinite class probabilities')
+        np.save(output/'prob_map.npy',prob,allow_pickle=False)
     heat=((decoded[0].clamp(-1,1)+1.)*.5).mean(0).cpu().numpy(); vertices=extract_vertices(heat,.5,1000,3)
     quality=polygon_job((args.image.stem,None,mask,vertices,str(output)))
     atomic_json(output/'vertices.json',dict(vertices=vertices,coordinate_system='pixel'))
@@ -58,4 +64,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(); parser.add_argument('--image',required=True,type=Path)
     parser.add_argument('--checkpoint',type=Path,default=ROOT/'weights/model.pth')
     parser.add_argument('--output',type=Path); parser.add_argument('--ddim-steps',type=int,default=200)
+    parser.add_argument('--save-prob',action='store_true',
+        help='Save float32 class probabilities [8, 512, 512] to prob_map.npy in the output directory')
     main(parser.parse_args())

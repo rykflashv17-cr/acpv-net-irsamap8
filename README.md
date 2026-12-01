@@ -35,6 +35,24 @@ CUDA_VISIBLE_DEVICES=0 python program/predict_irsamap8.py --image examples/rgb.p
 
 Semantic masks and image-coordinate polygons are written to `outputs/irsamap8/inference/`. The default inference checkpoint contains model tensors and metadata only; a separate full checkpoint supports resuming training.
 
+Add `--save-prob` to also export the semantic class probabilities:
+
+```bash
+python program/predict_irsamap8.py --image examples/rgb.png --save-prob
+```
+
+This writes `outputs/irsamap8/inference/rgb/prob_map.npy` (or `prob_map.npy` inside
+`--output` when specified). The array has shape `(8, 512, 512)` and dtype
+`float32`, with channels ordered as `farmland`, `tree`, `grass`, `water`,
+`building`, `road_area`, `sport`, `bareland`. Values are the model's softmax
+probabilities; `prob.argmax(axis=0)` matches the semantic mask. Each file is
+about 8 MiB. Without this flag, inference does not write a probability map.
+
+```python
+import numpy as np
+prob = np.load('outputs/irsamap8/inference/rgb/prob_map.npy', allow_pickle=False)
+```
+
 ## Train / evaluate
 
 ```bash
